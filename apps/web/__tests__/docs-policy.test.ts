@@ -106,3 +106,14 @@ test("withDownloadParam: encodes the name once (å/ä/ö survive)", () => {
   );
   assert.equal(withDownloadParam("https://h/p", "a.pdf"), "https://h/p?download=a.pdf");
 });
+
+test("defaultDocName: clips by code point, never splits a surrogate pair", () => {
+  const out = defaultDocName("a".repeat(199) + "😀😀");
+  assert.equal(Array.from(out).length, 200);
+  assert.ok(out.endsWith("😀"));
+});
+
+test("normalizeDocName: counts code points like Postgres char_length", () => {
+  assert.notEqual(normalizeDocName("😀".repeat(200)), null);
+  assert.equal(normalizeDocName("😀".repeat(201)), null);
+});

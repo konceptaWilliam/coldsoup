@@ -8,8 +8,22 @@
 -- thread): live updates ride on the doc_added / doc_removed system messages.
 -- =============================================================
 
-insert into storage.buckets (id, name, public, file_size_limit)
-values ('thread-docs', 'thread-docs', false, 26214400) -- 25 MB
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'thread-docs', 'thread-docs', false, 26214400, -- 25 MB
+  array[
+    'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'text/plain', 'text/csv',
+    'application/zip'
+  ]
+)
 on conflict (id) do nothing;
 
 create table if not exists thread_docs (

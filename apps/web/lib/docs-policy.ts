@@ -80,11 +80,12 @@ export function isDocPathForThread(path: string, threadId: string): boolean {
 
 export function normalizeDocName(raw: string): string | null {
   const name = raw.trim();
-  return name.length >= 1 && name.length <= MAX_DOC_NAME ? name : null;
+  const len = Array.from(name).length;
+  return len >= 1 && len <= MAX_DOC_NAME ? name : null;
 }
 
 export function defaultDocName(originalName: string): string {
-  return originalName.trim().slice(0, MAX_DOC_NAME) || "file";
+  return Array.from(originalName.trim()).slice(0, MAX_DOC_NAME).join("") || "file";
 }
 
 // Original filename, except a compressed image gets .webp so it opens.
