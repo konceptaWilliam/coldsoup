@@ -284,7 +284,9 @@
     "dueSet": "{{name}} set thread due date to {{date}}",
     "dueCleared": "{{name}} cleared the thread due date",
     "created": "{{name}} created this thread",
-    "renamed": "{{name}} renamed the thread to {{title}}"
+    "renamed": "{{name}} renamed the thread to {{title}}",
+    "docAdded": "{{name}} added {{doc}} to docs",
+    "docRemoved": "{{name}} removed {{doc}} from docs"
   },
   "preview": {
     "smeter": "S-meter",

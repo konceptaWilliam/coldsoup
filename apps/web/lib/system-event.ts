@@ -26,6 +26,10 @@ export function systemEventText(e: SystemEvent): string {
       return e.shiny
         ? `✨ ${e.userName} reached Lv${e.level} and it's SHINY`
         : `${e.userName} reached Lv${e.level} and unlocked ${e.shape}`;
+    case "doc_added":
+      return `${e.actorName} added ${e.docName} to docs`;
+    case "doc_removed":
+      return `${e.actorName} removed ${e.docName} from docs`;
     default:
       return "";
   }

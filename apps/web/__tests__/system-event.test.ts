@@ -17,3 +17,17 @@ test("blob_evolved shiny text", () => {
     "✨ William reached Lv3 and it's SHINY",
   );
 });
+
+test("doc_added text", () => {
+  assert.equal(
+    systemEventText({ kind: "doc_added", actorName: "William", docId: "d1", docName: "Contract.pdf" }),
+    "William added Contract.pdf to docs",
+  );
+});
+
+test("doc_removed text", () => {
+  assert.equal(
+    systemEventText({ kind: "doc_removed", actorName: "William", docName: "Contract.pdf" }),
+    "William removed Contract.pdf from docs",
+  );
+});

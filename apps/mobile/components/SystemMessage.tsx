@@ -40,6 +40,8 @@ export function SystemMessage({ event }: { event: SystemEvent }) {
       : t("system.dueCleared", { name: event.actorName });
   else if (event.kind === "thread_created") text = t("system.created", { name: event.actorName });
   else if (event.kind === "thread_renamed") text = t("system.renamed", { name: event.actorName, title: event.to });
+  else if (event.kind === "doc_added") text = t("system.docAdded", { name: event.actorName, doc: event.docName });
+  else if (event.kind === "doc_removed") text = t("system.docRemoved", { name: event.actorName, doc: event.docName });
 
   return (
     <View style={{ alignItems: "center", paddingVertical: 10, paddingHorizontal: 24 }}>

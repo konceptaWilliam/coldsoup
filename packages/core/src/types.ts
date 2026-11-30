@@ -75,7 +75,10 @@ export type SystemEvent =
   | { kind: "thread_renamed"; actorName: string; from: string; to: string }
   // A user's blobatar evolved; posted in the thread of the message that did it.
   // `shape` is the blobatar silhouette name of the new form.
-  | { kind: "blob_evolved"; userId: string; userName: string; level: 2 | 3; shape: string; shiny: boolean };
+  | { kind: "blob_evolved"; userId: string; userName: string; level: 2 | 3; shape: string; shiny: boolean }
+  // Thread docs. docName is a snapshot; later renames don't change old messages.
+  | { kind: "doc_added"; actorName: string; docId: string; docName: string }
+  | { kind: "doc_removed"; actorName: string; docName: string };
 
 export type SMeterMode = "weekly" | "dates";
 
