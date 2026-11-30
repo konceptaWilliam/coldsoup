@@ -17,5 +17,28 @@
       parent.postMessage({ type: "error" }, "*");
     }
   });
+
+  // The sandbox blocks popups and top navigation, so links would do nothing
+  // (or navigate this frame). Hand them to the parent, which vets the protocol.
+  // In-document "#anchor" links stay here and scroll normally.
+  document.addEventListener(
+    "click",
+    function (e) {
+      var target = e.target;
+      var a = target && target.closest ? target.closest("a[href]") : null;
+      if (!a) return;
+      var raw = a.getAttribute("href") || "";
+      if (raw.charAt(0) === "#") return;
+      e.preventDefault();
+      parent.postMessage({ type: "link", href: a.href }, "*");
+    },
+    true,
+  );
+
+  // Focus inside the frame swallows key events; forward Escape so the viewer closes.
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") parent.postMessage({ type: "escape" }, "*");
+  });
+
   parent.postMessage({ type: "ready" }, "*");
 })();

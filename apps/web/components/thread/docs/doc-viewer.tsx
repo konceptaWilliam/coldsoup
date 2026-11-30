@@ -49,12 +49,12 @@ export function DocViewer({ docId, onClose }: { docId: string; onClose: () => vo
   const [retried, setRetried] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  // Capture phase + stopPropagation: Escape closes only the viewer, not whatever
+  // Capture phase + stopImmediatePropagation: Escape closes only the viewer, not whatever
   // panel or composer state sits underneath and listens for it too.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      e.stopPropagation();
+      e.stopImmediatePropagation();
       onClose();
     };
     window.addEventListener("keydown", onKey, true);
@@ -109,7 +109,7 @@ export function DocViewer({ docId, onClose }: { docId: string; onClose: () => vo
   } else if (kind === "pdf") {
     body = <PdfView url={urlQ.data} onFail={onFail} />;
   } else if (kind === "docx") {
-    body = <DocxView url={urlQ.data} onFail={onFail} />;
+    body = <DocxView url={urlQ.data} onFail={onFail} onEscape={onClose} />;
   } else {
     body = <TextView url={urlQ.data} onFail={onFail} />;
   }
