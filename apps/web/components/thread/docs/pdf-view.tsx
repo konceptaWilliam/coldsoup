@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 
+const MAX_CANVAS_PIXELS = 8_000_000;
+
 // Renders every page to a canvas, lazily as it nears the viewport. pdf.js
 // instead of an <iframe>: iOS (and the PWA) shows only page 1 in an iframe.
 export default function PdfView({ url, onFail }: { url: string; onFail: () => void }) {
@@ -18,12 +20,20 @@ export default function PdfView({ url, onFail }: { url: string; onFail: () => vo
 
     (async () => {
       const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-      // Copied to public/ by scripts/copy-pdf-worker.mjs (predev/prebuild).
+      // Copied to public/ by scripts/copy-viewer-assets.mjs (predev/prebuild).
       pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
       const task = pdfjs.getDocument({ url });
+      // Cleanup may have run while the import was pending; destroy was still null then.
+      if (cancelled) {
+        void task.destroy();
+        return;
+      }
       destroy = () => void task.destroy();
       const pdf = await task.promise;
-      if (cancelled) return;
+      if (cancelled) {
+        void task.destroy();
+        return;
+      }
 
       const first = await pdf.getPage(1);
       const base = first.getViewport({ scale: 1 });
@@ -33,7 +43,12 @@ export default function PdfView({ url, onFail }: { url: string; onFail: () => vo
       const render = async (n: number, slot: HTMLDivElement) => {
         const page = await pdf.getPage(n);
         const unit = page.getViewport({ scale: 1 });
-        const viewport = page.getViewport({ scale: (slot.clientWidth / unit.width) * ratio });
+        // iOS refuses canvases above ~16.7 MP; stay well under it.
+        const scale = Math.min(
+          (slot.clientWidth / unit.width) * ratio,
+          Math.sqrt(MAX_CANVAS_PIXELS / (unit.width * unit.height)),
+        );
+        const viewport = page.getViewport({ scale });
         const canvas = document.createElement("canvas");
         canvas.width = Math.floor(viewport.width);
         canvas.height = Math.floor(viewport.height);
