@@ -47,6 +47,10 @@ import { MessageRow, type ReplyTarget, type RowActions } from "@/components/thre
 import { useStableActions } from "@/lib/use-stable-actions";
 import { Composer, type ComposerHandle } from "@/components/thread/composer";
 import { EMPTY_READERS } from "@/lib/row-props-equal";
+import dynamic from "next/dynamic";
+import { DocsButton } from "@/components/thread/docs/docs-button";
+
+const DocsPanel = dynamic(() => import("@/components/thread/docs/docs-panel").then((m) => m.DocsPanel), { ssr: false });
 
 type ProfileTarget = {
   id: string | null;
@@ -1125,6 +1129,7 @@ export function ThreadDetail({
     setThreadStatus(threadMeta.status as ThreadStatus);
   }, [threadMeta?.title, threadMeta?.status]); // eslint-disable-line react-hooks/exhaustive-deps
   const [showDetails, setShowDetails] = useState(false);
+  const [showDocs, setShowDocs] = useState(false);
   const [activeLightbox, setActiveLightbox] = useState<{
     images: Attachment[];
     index: number;
@@ -2101,6 +2106,8 @@ export function ThreadDetail({
             </button>
           </div>
 
+          <DocsButton threadId={threadId} onClick={() => setShowDocs(true)} />
+
           <div className="hidden md:flex items-center gap-3 flex-shrink-0">
             <StatusControl
               threadId={threadId}
@@ -2250,6 +2257,8 @@ export function ThreadDetail({
           onClose={() => setShowDetails(false)}
         />
       )}
+
+      {showDocs && <DocsPanel threadId={threadId} onClose={() => setShowDocs(false)} />}
 
       <ProfileCard
         target={profileTarget}

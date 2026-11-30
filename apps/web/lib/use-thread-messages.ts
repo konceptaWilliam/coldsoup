@@ -475,6 +475,10 @@ export function useThreadMessages({
             const row = payload.new as Message & { reply_to_attachment_url: string | null };
             if (row.thread_id !== threadId) return;
             if (row.system_event?.kind === "blob_evolved") void utils.profile.blobs.invalidate();
+            if (row.system_event?.kind === "doc_added" || row.system_event?.kind === "doc_removed") {
+              void utils.docs.list.invalidate({ threadId });
+              void utils.docs.thumbUrls.invalidate({ threadId });
+            }
 
             let profile: Member | null = membersRef.current?.find((m) => m.id === row.user_id) ?? null;
             if (!profile && row.user_id) {

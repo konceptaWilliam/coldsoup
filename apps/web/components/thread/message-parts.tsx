@@ -11,9 +11,11 @@ import { localPreview } from "@/lib/local-previews";
 import { aspectStyle } from "@/lib/media";
 import type { MentionMatcher } from "@/lib/mentions";
 import type { Attachment, PollData } from "@/lib/thread-types";
+import { DocAddedNotice } from "@/components/thread/docs/doc-added-notice";
 
 // Centered grey thread-event notice (no author bubble).
 export function SystemMessage({ event, threadId }: { event: SystemEvent; threadId: string }) {
+  if (event.kind === "doc_added") return <DocAddedNotice event={event} />;
   if (event.kind === "blob_evolved") {
     const shiny = event.shiny;
     return (
