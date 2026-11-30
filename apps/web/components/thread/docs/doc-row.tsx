@@ -74,7 +74,10 @@ export function DocRow({
             autoFocus
             value={draft}
             maxLength={200}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              skipBlur.current = false;
+              setDraft(e.target.value);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 skipBlur.current = true;
