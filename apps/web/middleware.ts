@@ -111,8 +111,10 @@ export async function middleware(request: NextRequest) {
 // refreshed AND the rotated cookies are written back to the browser. Route
 // handlers can't persist cookies, so refreshing there would burn the refresh
 // token and log the user out.
+// Viewer assets (pdf.js worker, docx/ sandbox frame + bundles) are skipped so an
+// expired session can't turn them into a /login redirect.
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|pdf\.worker\.min\.mjs|docx/|.*\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

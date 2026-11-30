@@ -2,30 +2,82 @@
 
 import { useEffect, useRef } from "react";
 
+const RENDER_TIMEOUT_MS = 20_000;
+
 // .docx rendered locally with docx-preview; the file never leaves our infra.
+// docx-preview writes document-controlled strings into innerHTML and link hrefs,
+// so it runs only inside public/docx/frame.html: sandboxed with allow-scripts
+// alone (opaque origin, no popups/top navigation) and locked down by its own CSP.
+// We fetch the bytes here and hand them over by postMessage.
 export default function DocxView({ url, onFail }: { url: string; onFail: () => void }) {
-  const hostRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const failRef = useRef(onFail);
   failRef.current = onFail;
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const [{ renderAsync }, res] = await Promise.all([import("docx-preview"), fetch(url)]);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      if (cancelled || !hostRef.current) return;
-      await renderAsync(blob, hostRef.current, undefined, {
-        inWrapper: true,
-        ignoreLastRenderedPageBreak: true,
-      });
-    })().catch(() => {
-      if (!cancelled) failRef.current();
-    });
-    return () => {
-      cancelled = true;
+    let finished = false;
+    let ready = false;
+    let buffer: ArrayBuffer | null = null;
+
+    const stop = () => {
+      finished = true;
+      window.removeEventListener("message", onMessage);
+      clearTimeout(timer);
     };
+    const fail = () => {
+      if (finished) return;
+      stop();
+      failRef.current();
+    };
+    // "ready" and the fetch can land in either order; send once both are in.
+    const send = () => {
+      const win = iframeRef.current?.contentWindow;
+      if (finished || !ready || !buffer || !win) return;
+      const payload = buffer;
+      buffer = null;
+      // Opaque-origin frame: "*" is the only targetOrigin that reaches it.
+      win.postMessage({ type: "render", buffer: payload }, "*", [payload]);
+    };
+    function onMessage(e: MessageEvent) {
+      if (e.source !== iframeRef.current?.contentWindow) return;
+      const type = (e.data as { type?: unknown } | null)?.type;
+      if (type === "ready") {
+        ready = true;
+        send();
+      } else if (type === "done") {
+        stop();
+      } else if (type === "error") {
+        fail();
+      }
+    }
+
+    window.addEventListener("message", onMessage);
+    const timer = setTimeout(fail, RENDER_TIMEOUT_MS);
+    fetch(url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((b) => {
+        buffer = b;
+        send();
+      })
+      .catch(fail);
+
+    return stop;
   }, [url]);
 
-  return <div ref={hostRef} className="overflow-x-auto min-h-full" />;
+  return (
+    <div className="h-full">
+      {/* keyed on url: a fresh frame per signed URL, since each frame renders once */}
+      <iframe
+        key={url}
+        ref={iframeRef}
+        src="/docx/frame.html"
+        sandbox="allow-scripts"
+        title="Document preview"
+        className="block w-full h-full border-0 bg-white"
+      />
+    </div>
+  );
 }
