@@ -19,7 +19,14 @@ export async function GET(req: Request) {
   try {
     const admin = createAdminClient();
     const result = await sweepAttachments(admin, process.env.NEXT_PUBLIC_SUPABASE_URL!, { dryRun });
-    const docs = await sweepDocs(admin, { dryRun });
+    let docs: Awaited<ReturnType<typeof sweepDocs>> | { error: string };
+    try {
+      docs = await sweepDocs(admin, { dryRun });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error("[sweep-attachments] docs sweep failed", message);
+      docs = { error: message };
+    }
     const { largest, ...summary } = result;
     console.log("[sweep-attachments]", JSON.stringify({ dryRun, ...summary, docs }));
     return Response.json({ dryRun, ...summary, docs, largest });

@@ -47,6 +47,15 @@ export function extOf(name: string): string {
   return i > 0 && i < name.length - 1 ? name.slice(i + 1).toLowerCase() : "";
 }
 
+// Finalize guard: the stored object's extension must match what the client
+// said it uploaded. Images may become .webp (client-side compression).
+export function originalMatchesPath(originalName: string, path: string): boolean {
+  const orig = extOf(originalName);
+  const stored = extOf(path);
+  if (orig === stored) return true;
+  return stored === "webp" && ["jpg", "jpeg", "png", "gif", "webp"].includes(orig);
+}
+
 export function isDocExt(ext: string): boolean {
   return Object.prototype.hasOwnProperty.call(MIME_BY_EXT, ext);
 }

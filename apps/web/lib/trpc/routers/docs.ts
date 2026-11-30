@@ -16,6 +16,7 @@ import {
   isDocPathForThread,
   mimeForExt,
   normalizeDocName,
+  originalMatchesPath,
   withDownloadParam,
   type ThreadDoc,
 } from "@/lib/docs-policy";
@@ -92,11 +93,11 @@ export const docsRouter = router({
     .input(threadInput.extend({ fileName: z.string().min(1).max(255), size: z.number().int().nonnegative() }))
     .mutation(async ({ ctx, input }) => {
       const admin = createAdminClient();
-      await assertThreadAccess(admin, input.threadId, ctx.profile.id);
+      const thread = await assertThreadAccess(admin, input.threadId, ctx.profile.id);
       const invalid = docFileError({ name: input.fileName, size: input.size });
       if (invalid) throw new TRPCError({ code: "BAD_REQUEST", message: invalid });
       const ext = extOf(input.fileName);
-      const path = buildDocPath(input.threadId, crypto.randomUUID(), ext);
+      const path = buildDocPath(thread.id, crypto.randomUUID(), ext);
       const { data, error } = await admin.storage.from(DOC_BUCKET).createSignedUploadUrl(path);
       if (error || !data) internal(error?.message ?? "No signed upload URL");
       return { path, signedUrl: data.signedUrl, contentType: mimeForExt(ext) };
@@ -113,12 +114,16 @@ export const docsRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const admin = createAdminClient();
-      await assertThreadAccess(admin, input.threadId, ctx.profile.id);
-      if (!isDocPathForThread(input.path, input.threadId)) {
+      const thread = await assertThreadAccess(admin, input.threadId, ctx.profile.id);
+      if (!isDocPathForThread(input.path, thread.id)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid upload path" });
       }
       if (!isDocExt(extOf(input.originalName))) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `${input.originalName}: file type not allowed in docs` });
+      }
+
+      if (!originalMatchesPath(input.originalName, input.path)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "File type mismatch" });
       }
 
       const bucket = admin.storage.from(DOC_BUCKET);
@@ -134,7 +139,7 @@ export const docsRouter = router({
       const { data, error } = await admin
         .from("thread_docs")
         .insert({
-          thread_id: input.threadId,
+          thread_id: thread.id,
           name: defaultDocName(input.originalName),
           original_name: input.originalName,
           storage_path: input.path,
@@ -147,12 +152,22 @@ export const docsRouter = router({
         .select(DOC_COLUMNS)
         .single();
       if (error) {
-        if (error.code === "23505") throw new TRPCError({ code: "CONFLICT", message: "Already added" });
+        if (error.code === "23505") {
+          // Retried finalize: return the existing row, no second system message.
+          const { data: existing } = await admin
+            .from("thread_docs")
+            .select(DOC_COLUMNS)
+            .eq("storage_path", input.path)
+            .eq("thread_id", thread.id)
+            .maybeSingle();
+          if (existing) return existing as unknown as ThreadDoc;
+          throw new TRPCError({ code: "CONFLICT", message: "Already added" });
+        }
         internal(error.message);
       }
       const doc = data as unknown as ThreadDoc;
 
-      await postSystemMessage(admin, input.threadId, {
+      await postSystemMessage(admin, thread.id, {
         kind: "doc_added",
         actorName: (await ctx.getProfile()).display_name,
         docId: doc.id,

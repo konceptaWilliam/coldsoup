@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   MAX_DOC_SIZE,
   extOf,
+  originalMatchesPath,
   isDocExt,
   mimeForExt,
   docFileError,
@@ -116,4 +117,12 @@ test("defaultDocName: clips by code point, never splits a surrogate pair", () =>
 test("normalizeDocName: counts code points like Postgres char_length", () => {
   assert.notEqual(normalizeDocName("😀".repeat(200)), null);
   assert.equal(normalizeDocName("😀".repeat(201)), null);
+});
+
+test("originalMatchesPath: extension must match, except images compressed to webp", () => {
+  assert.equal(originalMatchesPath("a.pdf", "t/x.pdf"), true);
+  assert.equal(originalMatchesPath("a.pdf", "t/x.zip"), false);
+  assert.equal(originalMatchesPath("receipt.jpg", "t/x.webp"), true);
+  assert.equal(originalMatchesPath("a.pdf", "t/x.webp"), false);
+  assert.equal(originalMatchesPath("a.PDF", "t/x.pdf"), true);
 });
