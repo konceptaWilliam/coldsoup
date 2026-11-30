@@ -16,6 +16,12 @@ const nextConfig = {
       },
     ],
   },
+  // pdfjs-dist references the optional Node `canvas` package; the browser
+  // build never needs it.
+  webpack: (config) => {
+    config.resolve.alias = { ...config.resolve.alias, canvas: false };
+    return config;
+  },
 };
 
 export default nextConfig;

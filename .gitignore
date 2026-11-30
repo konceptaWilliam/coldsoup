@@ -52,3 +52,6 @@ skills-lock.json
 
 # Brainstorm companion mockups
 .superpowers/
+
+# pdf.js worker copied by apps/web/scripts/copy-pdf-worker.mjs
+/apps/web/public/pdf.worker.min.mjs
