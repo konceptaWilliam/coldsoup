@@ -12,6 +12,7 @@ import { rpsRouter } from "./routers/rps";
 import { notificationsRouter } from "./routers/notifications";
 import { linksRouter } from "./routers/links";
 import { calendarRouter } from "./routers/calendar";
+import { docsRouter } from "./routers/docs";
 
 export const appRouter = router({
   groups: groupsRouter,
@@ -27,6 +28,7 @@ export const appRouter = router({
   notifications: notificationsRouter,
   links: linksRouter,
   calendar: calendarRouter,
+  docs: docsRouter,
 });
 
 export type AppRouter = typeof appRouter;
