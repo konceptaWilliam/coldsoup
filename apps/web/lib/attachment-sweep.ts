@@ -22,22 +22,23 @@ type ListEntry = {
   metadata: { size?: number } | null;
 };
 
-async function listAll(admin: SupabaseClient, prefix: string): Promise<ListEntry[]> {
+async function listAll(admin: SupabaseClient, bucket: string, prefix: string): Promise<ListEntry[]> {
   const all: ListEntry[] = [];
   for (let offset = 0; ; offset += PAGE) {
-    const { data, error } = await admin.storage.from(BUCKET).list(prefix, { limit: PAGE, offset });
-    if (error) throw new Error(`list ${prefix || "/"}: ${error.message}`);
+    const { data, error } = await admin.storage.from(bucket).list(prefix, { limit: PAGE, offset });
+    if (error) throw new Error(`list ${bucket}/${prefix || ""}: ${error.message}`);
     all.push(...(data as unknown as ListEntry[]));
     if (data.length < PAGE) return all;
   }
 }
 
-// Objects live at <userId>/<file>. Root entries without an id are folders.
-async function listObjects(admin: SupabaseClient): Promise<StoredObject[]> {
+// Objects live at <folder>/<file> (folder = userId for attachments,
+// threadId for docs). Root entries without an id are folders.
+async function listObjects(admin: SupabaseClient, bucket: string): Promise<StoredObject[]> {
   const objects: StoredObject[] = [];
-  for (const folder of await listAll(admin, "")) {
+  for (const folder of await listAll(admin, bucket, "")) {
     if (folder.id) continue;
-    for (const f of await listAll(admin, folder.name)) {
+    for (const f of await listAll(admin, bucket, folder.name)) {
       if (!f.id) continue;
       objects.push({
         path: `${folder.name}/${f.name}`,
@@ -47,6 +48,16 @@ async function listObjects(admin: SupabaseClient): Promise<StoredObject[]> {
     }
   }
   return objects;
+}
+
+async function removePaths(admin: SupabaseClient, bucket: string, paths: string[]): Promise<number> {
+  let deleted = 0;
+  for (let i = 0; i < paths.length; i += REMOVE_BATCH) {
+    const { data, error } = await admin.storage.from(bucket).remove(paths.slice(i, i + REMOVE_BATCH));
+    if (error) throw new Error(`remove ${bucket}: ${error.message}`);
+    deleted += data?.length ?? 0;
+  }
+  return deleted;
 }
 
 // Paths used by live messages. A message inserted while paging may be missed,
@@ -79,7 +90,7 @@ export async function sweepAttachments(
   opts: { dryRun: boolean; now?: number },
 ): Promise<SweepResult> {
   const [objects, refs] = await Promise.all([
-    listObjects(admin),
+    listObjects(admin, BUCKET),
     referencedPaths(admin, supabaseUrl),
   ]);
   const orphans = findOrphans(objects, refs, opts.now ?? Date.now());
@@ -97,13 +108,7 @@ export async function sweepAttachments(
   if (opts.dryRun) return result;
 
   const toDelete = orphans.slice(0, MAX_DELETES_PER_RUN).map((o) => o.path);
-  for (let i = 0; i < toDelete.length; i += REMOVE_BATCH) {
-    const { data, error } = await admin.storage
-      .from(BUCKET)
-      .remove(toDelete.slice(i, i + REMOVE_BATCH));
-    if (error) throw new Error(`remove: ${error.message}`);
-    result.deleted += data?.length ?? 0;
-  }
+  result.deleted = await removePaths(admin, BUCKET, toDelete);
 
   // Deleted messages from before deleteMessage cleared this column.
   const { data: cleared, error } = await admin
@@ -115,5 +120,41 @@ export async function sweepAttachments(
   if (error) throw new Error(`clear attachments: ${error.message}`);
   result.clearedMessages = cleared?.length ?? 0;
 
+  return result;
+}
+
+const DOCS_BUCKET = "thread-docs";
+
+export type DocSweepResult = { orphanCount: number; orphanBytes: number; deleted: number };
+
+async function referencedDocPaths(admin: SupabaseClient): Promise<Set<string>> {
+  const refs = new Set<string>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await admin
+      .from("thread_docs")
+      .select("id, storage_path")
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`thread_docs: ${error.message}`);
+    for (const d of data) refs.add(d.storage_path as string);
+    if (data.length < PAGE) return refs;
+  }
+}
+
+// Doc files with no thread_docs row: abandoned uploads (no finalize) and
+// files left behind when a thread was deleted (row cascades, object doesn't).
+export async function sweepDocs(
+  admin: SupabaseClient,
+  opts: { dryRun: boolean; now?: number },
+): Promise<DocSweepResult> {
+  const [objects, refs] = await Promise.all([listObjects(admin, DOCS_BUCKET), referencedDocPaths(admin)]);
+  const orphans = findOrphans(objects, refs, opts.now ?? Date.now());
+  const result: DocSweepResult = {
+    orphanCount: orphans.length,
+    orphanBytes: orphans.reduce((s, o) => s + o.sizeBytes, 0),
+    deleted: 0,
+  };
+  if (opts.dryRun) return result;
+  result.deleted = await removePaths(admin, DOCS_BUCKET, orphans.slice(0, MAX_DELETES_PER_RUN).map((o) => o.path));
   return result;
 }

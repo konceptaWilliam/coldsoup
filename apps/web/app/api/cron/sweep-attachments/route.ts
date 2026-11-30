@@ -4,7 +4,7 @@
 //   "https://<host>/api/cron/sweep-attachments?dryRun=1"
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sweepAttachments } from "@/lib/attachment-sweep";
+import { sweepAttachments, sweepDocs } from "@/lib/attachment-sweep";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -17,14 +17,12 @@ export async function GET(req: Request) {
 
   const dryRun = new URL(req.url).searchParams.get("dryRun") === "1";
   try {
-    const result = await sweepAttachments(
-      createAdminClient(),
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      { dryRun },
-    );
+    const admin = createAdminClient();
+    const result = await sweepAttachments(admin, process.env.NEXT_PUBLIC_SUPABASE_URL!, { dryRun });
+    const docs = await sweepDocs(admin, { dryRun });
     const { largest, ...summary } = result;
-    console.log("[sweep-attachments]", JSON.stringify({ dryRun, ...summary }));
-    return Response.json({ dryRun, ...summary, largest });
+    console.log("[sweep-attachments]", JSON.stringify({ dryRun, ...summary, docs }));
+    return Response.json({ dryRun, ...summary, docs, largest });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("[sweep-attachments] failed", message);
