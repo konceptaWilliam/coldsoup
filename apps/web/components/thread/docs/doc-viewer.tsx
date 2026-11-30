@@ -49,11 +49,23 @@ export function DocViewer({ docId, onClose }: { docId: string; onClose: () => vo
   const [retried, setRetried] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  // Capture phase + stopPropagation: Escape closes only the viewer, not whatever
+  // panel or composer state sits underneath and listens for it too.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
+
+  const gone = docQ.error?.data?.code === "NOT_FOUND" || urlQ.error?.data?.code === "NOT_FOUND";
+  // The doc was deleted under us: refetch the list so its row disappears.
+  useEffect(() => {
+    if (gone) void utils.docs.list.invalidate();
+  }, [gone, utils]);
 
   // First failure: the signed URL may have expired, so fetch a fresh one once.
   const onFail = () => {
@@ -66,7 +78,6 @@ export function DocViewer({ docId, onClose }: { docId: string; onClose: () => vo
   };
 
   const doc = docQ.data;
-  const gone = docQ.error?.data?.code === "NOT_FOUND";
   const kind = doc ? previewKind(doc.mime_type) : "none";
   const download = () =>
     downloadDoc(() => utils.client.docs.getUrl.query({ docId, mode: "download" })).catch(() => setFailed(true));
@@ -108,7 +119,11 @@ export function DocViewer({ docId, onClose }: { docId: string; onClose: () => vo
       className="fixed inset-0 z-[60] flex items-stretch md:items-center justify-center bg-black/60"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="bg-surface border border-border w-full md:max-w-4xl md:mx-4 h-full md:h-[90vh] flex flex-col">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={doc?.name ?? "Doc"}
+        className="bg-surface border border-border w-full md:max-w-4xl md:mx-4 h-full md:h-[90vh] flex flex-col">
         <header className="px-4 py-3 border-b border-border flex items-center gap-2 flex-shrink-0">
           <span className="flex-1 min-w-0 font-mono text-sm font-semibold text-ink truncate">{doc?.name ?? ""}</span>
           {doc && (
