@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { trpc } from "@/lib/trpc/client";
 import { formatBytes, normalizeDocName, type ThreadDoc } from "@/lib/docs-policy";
 import { DocIcon } from "./doc-icon";
@@ -24,6 +24,8 @@ export function DocRow({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(doc.name);
   const [error, setError] = useState<string | null>(null);
+  // Enter/Escape unmount the focused input, which can fire a stray blur.
+  const skipBlur = useRef(false);
 
   const refresh = () => {
     void utils.docs.list.invalidate({ threadId: doc.thread_id });
@@ -43,6 +45,7 @@ export function DocRow({
   });
 
   const submitRename = () => {
+    if (rename.isPending) return;
     const name = normalizeDocName(draft);
     if (!name) return setError("Name must be 1–200 characters");
     if (name === doc.name) return setEditing(false);
@@ -73,14 +76,24 @@ export function DocRow({
             maxLength={200}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") submitRename();
+              if (e.key === "Enter") {
+                skipBlur.current = true;
+                submitRename();
+              }
               if (e.key === "Escape") {
+                skipBlur.current = true;
                 setDraft(doc.name);
                 setEditing(false);
                 setError(null);
               }
             }}
-            onBlur={submitRename}
+            onBlur={() => {
+              if (skipBlur.current) {
+                skipBlur.current = false;
+                return;
+              }
+              submitRename();
+            }}
             className="w-full font-mono text-sm text-ink bg-surface border border-border-strong px-1.5 py-0.5"
           />
         ) : (

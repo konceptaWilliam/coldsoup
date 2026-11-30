@@ -4,12 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { trpc } from "@/lib/trpc/client";
 import { docFileError } from "@/lib/docs-policy";
-import { uploadDoc } from "@/lib/upload-doc";
+import { uploadDoc, DocValidationError, type UploadedDoc } from "@/lib/upload-doc";
 import { DocRow } from "./doc-row";
 
 const DocViewer = dynamic(() => import("./doc-viewer").then((m) => m.DocViewer), { ssr: false });
 
-type Upload = { key: string; file: File; progress: number; error: string | null };
+type Upload = {
+  key: string;
+  file: File;
+  progress: number;
+  error: string | null;
+  uploaded?: UploadedDoc;
+  fatal?: boolean;
+};
 
 const ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip";
 
@@ -49,6 +56,7 @@ export function DocsPanel({ threadId, onClose }: { threadId: string; onClose: ()
   const drop = (key: string) => setUploads((us) => us.filter((u) => u.key !== key));
 
   async function run(u: Upload) {
+    let uploaded = u.uploaded;
     patch(u.key, { progress: 0, error: null });
     const done = () => {
       drop(u.key);
@@ -56,12 +64,18 @@ export function DocsPanel({ threadId, onClose }: { threadId: string; onClose: ()
       void utils.docs.thumbUrls.invalidate({ threadId });
     };
     try {
-      await uploadDoc(threadId, u.file, utils.client.docs, (f) => patch(u.key, { progress: f }));
+      await uploadDoc(threadId, u.file, utils.client.docs, (f) => patch(u.key, { progress: f }), {
+        resume: uploaded,
+        onUploaded: (x) => {
+          uploaded = x;
+          patch(u.key, { uploaded: x });
+        },
+      });
       done();
     } catch (e) {
       // CONFLICT from finalize: the doc is already in (an earlier attempt landed).
       if (isConflict(e)) done();
-      else patch(u.key, { error: e instanceof Error ? e.message : "Upload failed" });
+      else patch(u.key, { error: e instanceof Error ? e.message : "Upload failed", fatal: e instanceof DocValidationError });
     }
   }
 
@@ -71,6 +85,7 @@ export function DocsPanel({ threadId, onClose }: { threadId: string; onClose: ()
       file,
       progress: 0,
       error: docFileError({ name: file.name, size: 0 }),
+      fatal: !!docFileError({ name: file.name, size: 0 }),
     }));
     setUploads((us) => [...us, ...items]);
     // One at a time: image re-encoding is memory-heavy on phones.
@@ -151,7 +166,7 @@ export function DocsPanel({ threadId, onClose }: { threadId: string; onClose: ()
                     <span className="flex-1 min-w-0 font-mono text-xs text-ink truncate">{u.file.name}</span>
                     {u.error ? (
                       <>
-                        {!docFileError({ name: u.file.name, size: 0 }) && (
+                        {!u.fatal && (
                           <button onClick={() => void run(u)} className="font-mono text-[11px] underline text-ink">
                             Retry
                           </button>

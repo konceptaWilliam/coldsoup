@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
+const LOAD_TIMEOUT_MS = 20_000;
 const RENDER_TIMEOUT_MS = 20_000;
 
 // .docx rendered locally with docx-preview; the file never leaves our infra.
@@ -34,6 +35,7 @@ export default function DocxView({
     const finish = () => {
       finished = true;
       clearTimeout(timer);
+      clearTimeout(loadTimer);
     };
     const fail = () => {
       if (finished) return;
@@ -67,6 +69,7 @@ export default function DocxView({
       const type = data?.type;
       if (type === "ready") {
         ready = true;
+        clearTimeout(loadTimer);
         send();
       } else if (type === "done") {
         finish();
@@ -80,6 +83,8 @@ export default function DocxView({
     }
 
     window.addEventListener("message", onMessage);
+    // The frame itself may never come up (404, CSP): fail over if no "ready".
+    const loadTimer = setTimeout(fail, LOAD_TIMEOUT_MS);
     fetch(url)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

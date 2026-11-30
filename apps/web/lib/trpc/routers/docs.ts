@@ -191,8 +191,10 @@ export const docsRouter = router({
   remove: protectedProcedure.input(docInput).mutation(async ({ ctx, input }) => {
     const admin = createAdminClient();
     const doc = await loadDoc(admin, input.docId, ctx.profile.id);
-    const { error } = await admin.from("thread_docs").delete().eq("id", doc.id);
+    const { data: deleted, error } = await admin.from("thread_docs").delete().eq("id", doc.id).select("id");
     if (error) internal(error.message);
+    // A concurrent delete already won: don't double-post doc_removed.
+    if (!deleted?.length) throw new TRPCError({ code: "NOT_FOUND" });
     // Best-effort: a leftover object is caught by the daily sweep.
     await admin.storage.from(DOC_BUCKET).remove([doc.storage_path]);
     await postSystemMessage(admin, doc.thread_id, {

@@ -39,19 +39,32 @@ function xhrPut(url: string, file: File, contentType: string, onProgress: (f: nu
   });
 }
 
+/** Local size/type rejection; retrying cannot help. */
+export class DocValidationError extends Error {}
+
+export type UploadedDoc = { path: string; width?: number; height?: number };
+
 /** Compress (images only) → signed upload → finalize. Throws a user-facing Error. */
 export async function uploadDoc(
   threadId: string,
   raw: File,
   api: DocUploadApi,
   onProgress: (fraction: number) => void,
+  opts: { resume?: UploadedDoc; onUploaded?: (u: UploadedDoc) => void } = {},
 ): Promise<void> {
+  const { resume, onUploaded } = opts;
   const typeError = docFileError({ name: raw.name, size: 0 });
-  if (typeError) throw new Error(typeError);
+  if (typeError) throw new DocValidationError(typeError);
   onProgress(0);
+  if (resume) {
+    // Bytes already uploaded: finalize only (idempotent server-side).
+    await api.finalize.mutate({ threadId, originalName: raw.name, ...resume });
+    onProgress(1);
+    return;
+  }
   const file = await resizeImageIfNeeded(raw);
   const sizeError = docFileError({ name: file.name, size: file.size });
-  if (sizeError) throw new Error(sizeError.replace(file.name, raw.name));
+  if (sizeError) throw new DocValidationError(sizeError.replace(file.name, raw.name));
   const dims = file.type.startsWith("image/") ? await mediaDimensions(file) : null;
 
   const { path, signedUrl, contentType } = await api.createUpload.mutate({
@@ -60,6 +73,8 @@ export async function uploadDoc(
     size: file.size,
   });
   await xhrPut(signedUrl, file, contentType, onProgress);
-  await api.finalize.mutate({ threadId, path, originalName: raw.name, ...(dims ?? {}) });
+  const uploaded: UploadedDoc = { path, ...(dims ?? {}) };
+  onUploaded?.(uploaded);
+  await api.finalize.mutate({ threadId, originalName: raw.name, ...uploaded });
   onProgress(1);
 }
